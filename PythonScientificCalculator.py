@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import base64
 import math
 import re
 import sys
@@ -38,6 +39,76 @@ APP_NAME = "Scientific Calculator"
 MAX_FACTORIAL = 1000
 MAX_INT_BITS = 20000          # refuse absurdly large integers (10**100000 etc.)
 HISTORY_LIMIT = 30
+
+# The window icon (a 64x64 PNG), so the titlebar and taskbar show a calculator
+# even when this runs as a frozen .exe. --icon only sets the file icon.
+ICON_PNG_B64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAMqklEQVR42u2bTWxc13XH"
+    "f+e+j5nhl0iRImXx23ItyY4tq7ZkJU1qpECRFvXCqMHWixbdN4CRVYAsssouq8KAvcjC"
+    "m2bhgnBXLepsWssJVEVGYqdNJFWmRJGiZEm0zO/5ePPePVm898ZvPkjNyBJENr7AgOSb"
+    "y/PuPfeec/7nf88V6pvAjIHZCDDTT5/+K2v1VeDrwBjQxd5oRWAJ+G9j5N353537d8DC"
+    "jAOzFtDMhGn8XSeOnnxZxP2hCKdEBFWLqrKXmoggYlBVVDmvGv5o8dKH/5adZ3bStZ+T"
+    "x158wxjnuwqojRTUgpgGZe2FVhu7GEcEsDZ6c+HiL1/P7AAVQJiZMczC5LGFf3Fc/9Wo"
+    "GoQIJpl4os29Nf945WvztCjW8Xw3CoN3Fy5O/i0zwOysFWZmHGZno4ljp950Xf8fw2o1"
+    "EMFPBRljqFQqBEEVEUHZ3aYgCKqK73vkcjmstRmlELie54dh8NbixfPfZWbGEYDJJ0//"
+    "hfHNf9gwqiJ4WTsqlcpMTY4zMT5KFEV7wBIUx3FYvH6DawvXKRTy9f5LqRrX8Wxg/3Lh"
+    "8rn3hJdecidulz40jntcbWhBnHTlt7aK/Ok3T/NPP/4RXV0F1CrsdlNQRYxQLJb43vd/"
+    "yAe/OEd3d1dmJ2gkxjU2Cn+zOFI46U7cLn3HGOe57OTTFoYhr77yMgP9+1j+7C6O42Yj"
+    "yK41gigKOTA0yKuvvMx/vv+Lxu8dtaE1xnlu4nbpO67AayKi2sK4jYnDSDUMMcbBGHlk"
+    "JmDtvUOxMSb2U+pQDUNUFWNMy30iIirwmgucVrWSevztYuqj9ujdXV24ngs7KKFYKhGG"
+    "to0xi4nnzGlXRcYSobI7TTr26D8/e55Prszj+37zTlBFjOHP/+xbDPTvo1KJ7mknqoqK"
+    "jLkC+V2OZnAdh39+51/5rzNn6e3twdr6CRoRSuWAx6fG+ZOvn6RcrrTpLci7ux7SAmEU"
+    "8fev/TWnT57YcQccfnyKSiXoyGR3vwJECIIq3/rGKb790jfa8AHRg1XAbkiCRIStYrHt"
+    "KNDJ2O+pAMdxaiHoUSqj3XwkHae1Fsdx7l8BIoK1lrW1dXp7uymXKjiuw15oURjR29vN"
+    "2to61todFefuBDwKhTw/efunjI0+xsTYKGEY7YVUANd1+PVv/oefvP1TCoV8XULUtNCT"
+    "x17UnR1QgCr09fZg9wgpYkRY39hEhNZRo10fEIMQv+Zh91LL5fy2HGHbUSDrUHayqbi/"
+    "xpn5PfvRgczOEeQDxQGpwCiKdrQpz/OS/pYwDHcMWalS7yXTdd2agmJOorXxi5jtkp8v"
+    "rwARIQxDRkZGGB8djQecrlqSdW1sbHBlfh5rLa7rcuzIEQqFQn3fBN3NLyywsrICwIGh"
+    "ISbGx2MlN8jc2tpi7upVoigGOMMjh8gVEm6iYXxrq3fZXF9DOlBC2wqw1uJ5Hn98/Dh9"
+    "vb1EDSumqriuy1axyJX5eb721FM8+8wzBEHQBE48z6Ovr4/3P/gAYwzPHT/O/oEBojCs"
+    "U1Tat1Qu88ncHMMjj3FofIoosk28jBhDd08fc//3vx2ZTEdQON2K5Uql6SXp36nX9X2f"
+    "ahC0VIC1FidBbcYYjAiVSqXJDLIyQTGui7URYRg2+QwRgUReq+8fiALSAW0nPCYjtNY3"
+    "RW8tB9sm0svKjPOA9mW2FTL5A29/8Aq4r3S4VWL0ZZ511Dd5Jg2kwf2C1I4UkCYWvu+3"
+    "dFie59WeW2vxfB+b+ILGftkJpjK3iwKpTLUW47g4sSdoiALSFnF63wowxhAEAb+9cIHJ"
+    "8XGiTJalGRzw6a1bFPJ5FhYX6e3pIZ/Pow2YQUSYu3q1Bmx+e+EC01NT9ZlbwvIUi0WW"
+    "btwgl8uzvr7K8u2b5PIFVG2DEzSsfr5MGIYdgaEdk6GWqWYUxZO/JxLUbZGgAk4DEtxJ"
+    "5q5AgumkHMehp7u7/oQoWdVKEFCtVmskSlehgOd59QgvkVPKJFfGGLq7u+tDWSIzqFYJ"
+    "ggBjTA2MOa7b8nymWg0erg9QVZ579lnGx8Zq0DRrAqVymXPnz7O2tsaBAwc49cILuI5T"
+    "s/OsEj+Zm+PCpUuICM88/TTTU1NNMlMF/PL8eVZWV+nq6mZ86o9wPS/2el9YC8YY1lbu"
+    "cnPpWkeYwHQy+Vwux+ihQxhjcF0Xx3FwHAfXjfU40N/PgaEhKkHAwZER+np6EJG6vmn/"
+    "sdHRmpyx0dHa82wfEWFfXx/Dw8NUq1W6e/sodHXXoK+IqW17MYbe/v24rvvwoDDE54VO"
+    "sqqt/EO6cqpas9ds39TzZ205TI6xdpaZ/q/dboViZ/uwgdBO26sTeJr9rhOZXyHBrxTw"
+    "CKFwmr5uB1vTkJY9lt4O3mbjdTsys+awHRS+H3PpiBGqBAEbGxuMjIw0ARJJHNba+jqe"
+    "67K6uorWcvlmyHzj5s0axF1fX2dsdDQGTg2TUFXW1tYwxqFcKsVsk+c14ADFGIeN9dW6"
+    "UPrAkaC1lnw+z9DgYNNqGWPY3NpiZWUFx3GIooihwcEYCjeuLLC8vFxDir7vMzQ42JLe"
+    "LpZK3P388xq4KnR14/v5OBo00GxbWxuE1erDU4CIUK1WqQRBE2xNj7FzuVztWblc3hbi"
+    "5nI5HMepcY3lSqWlTMcY8vl8JmRW45yh1ftdD2McOinj6cgHRFHE/oEBDh061BRzjTGs"
+    "b2ywdONGzNgAR558kkKhUN83DuhcX1piq1jEWsu+vj6eGh1tymnTXXV9aalmDvuHRuJk"
+    "qCEZExHW11Yol7YQMQ9HAY7jcPL55xkYGIhtLaP9dMA/P3uWhYUFjh45wqkXXoj5uUby"
+    "1PMYGhzkg7NnMSI8f+IEw8PDzX2Td0ZRxPy1awwODTMx9URiUvU9xTj09e/n6uXfPRwk"
+    "mBKdKUtLC4+dy+Uo5PNYVQqFAmFqLg2JUGQtuVwOI4LjOPi+T7lcbskx+L4f7yKN+QVV"
+    "pdrCzkWipJDrIZOiqooR2dbK2iVFG+FxO6RolpT9ihT9Cgk+IlI0NYNHRoo+4ErV+2KE"
+    "XNdtqrxQa/EacnHP8wijqA72anJumIW/KS/QiOI0YYCyMo1xMaa5ZtkkfuGhkqKVSoXL"
+    "c3NMTUzEUDiJ95oM4NadO9y+fZt8Lsf169cZ2r8fP5erYXfNDPby3FwNW1yem+Pw9HRL"
+    "mcuffcbNTz/F93NsrK2y+vkyfj6P2oQjSDaFMYaVu8tEYdjR4eh9kaJf1ORqnReOrMUk"
+    "CVNKUacr3ejVrSpOMtCdZKY7LQY3SbEWKdqrxwKGqLHe+947QKHcSbWoJLF7p3CV5Qlb"
+    "skeqaCaZupfMmPNTgsggQI8fEe+p7GUIYb3ikXNt22VMCmVXVJfEmCe0GV41r761PHX0"
+    "KJOJCdTduErO8n/10UdsFYv09/Xx/Inmys4U31+em+PK1auICE8+8QSPT0835Q0iQrlc"
+    "5lcf/ZrVjRIH+yLeeGWBiYGAMPriaMQq5DzL7Mf7+fH7Byl4it15X6vE22vJBc6JmMOq"
+    "zfcFmpCe73N4ehrf85oKplSVfX19LN24wcVLlxg9dozhAwfiJKfxtMd1OTw9zfy1axhj"
+    "eHx6mu6urpY1B/v27ePQYyMs3JnntRObfPPoGuVND9d88X6r4LvKP5y8y9sfDrFacnEd"
+    "3eG4TK2IYxR7zlV4R1X/jjYK4NLMrdXhQ91BSDLhMAybo4UqYaYkRkSIoogwIT+3k1lb"
+    "7cAQhEJk6iwKq1CqCkbaCpSiqqLwjlkcKfzM2uhjMa6ARu0oYaf6gHbgaat+7fY1cR1E"
+    "08cknzYsPxLjirXRx4sjhZ8ZzpwJxZofiCCoWP6/NxUrgog1P+DMmdAwM+MsXD73XhSF"
+    "bzme56kS7Nqxf9nvlcDxPC+KwrcWLp97j5kZxzA7a5mZcRYvTr4ehcG7ruf5qIbxrcvW"
+    "2z8Lhxuhcbpls0iv1afxXGAnmUYEVfBMfLEptELU8Amt4IpuYwZqUQ1dz/OjMHh38eLk"
+    "68l9SRtfA5udtQALF/mbyWMvvmEct+nqrIhIUK1SqVTo7ekhzMLW1HmJUCwWYyZnczM+"
+    "Mmuw7zQKLC8v1xxhuVKhv7+/OY9Pjsg3t0r4Llxf9RGBgd5q89J7loWVbtbKDo5R4ktg"
+    "6dVZ1wiYKKy+uXDx/OtwXplNDKKB2IVtLk+niK2np4eR4eE6QkRT+mpzk9t37tQm8djB"
+    "g7U6QclQYqrKp7duUS6XAegqFDh48GBLmVvFIrdu3cKIULXCtw9vcHioTDWSBswA71/p"
+    "5crdHHlXUTq7PJ1RwvbX5wW6Irt9BWia1KStWq1um5ykCVHKNm8nU4zBS2QKsFFxqFqh"
+    "kZJRhG4vIucpqu1fn/89n6vI1xb1L4cAAAAASUVORK5CYII="
+)
 
 # Characters a user may type, mapped to plain Python operators.
 NORMALISE = {
@@ -300,6 +371,7 @@ class Calculator(tk.Tk):
         super().__init__()
         self.title(APP_NAME)
         self.minsize(430, 520)
+        self._apply_window_icon()
         self.resizable(True, True)
 
         self.degrees = True
@@ -315,6 +387,15 @@ class Calculator(tk.Tk):
         self._build()
         self._bind_keys()
         self.update_idletasks()
+
+    def _apply_window_icon(self) -> None:
+        """Titlebar / taskbar icon, embedded so a frozen exe keeps it too."""
+        try:
+            raw = base64.b64decode(ICON_PNG_B64)
+            self._icon_photo = tk.PhotoImage(data=raw)
+            self.iconphoto(True, self._icon_photo)
+        except Exception:
+            pass        # an old Tk without PNG support keeps the default
 
     # -- layout ------------------------------------------------------------ #
     def _build(self) -> None:
